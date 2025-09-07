@@ -2,7 +2,9 @@ const express = require('express');
 const axios = require('axios');
 const path = require('path');
 const expressLayouts = require('express-ejs-layouts');
+const SearchEngine = require('./search-engine');
 
+const searchEngine = new SearchEngine();
 const app = express();
 const PORT = process.env.PORT || 3001;
 
@@ -254,6 +256,62 @@ app.get('/api/old-articles', async (req, res) => {
     } catch (error) {
         console.error('Error fetching old articles:', error);
         res.status(500).json({ error: 'Gagal memuat artikel lama' });
+    }
+});
+
+// Search page with advanced search logic
+app.get('/search', async (req, res) => {
+    try {
+        const query = req.query.q || '';
+        if (!query.trim()) {
+            return res.redirect('/');
+        }
+
+        const startTime = Date.now();
+        const response = await axios.get(API_BASE_URL);
+        let articles = response.data.data || [];
+
+        // Use the advanced search engine
+        const searchResults = searchEngine.search(query, articles);
+        const endTime = Date.now();
+        const searchTime = endTime - startTime;
+
+        // Get unique tags
+        const tags = [...new Set(articles.map(a => a.kategori).filter(k => k))];
+
+        res.render('search', {
+            title: `Hasil Pencarian: ${query} - Pondok Informatika News`,
+            articles: searchResults.results,
+            query: query,
+            tags: tags,
+            suggestions: searchResults.suggestions,
+            totalResults: searchResults.totalResults,
+            searchTime: searchTime,
+            description: `Ditemukan ${searchResults.totalResults} hasil untuk "${query}"`
+        });
+    } catch (error) {
+        console.error('Error searching articles:', error);
+        res.render('error', {
+            title: 'Error',
+            message: 'Gagal melakukan pencarian',
+            description: 'Terjadi kesalahan saat melakukan pencarian artikel'
+        });
+    }
+});
+
+// API endpoint for categories
+app.get('/api/categories', async (req, res) => {
+    try {
+        const response = await axios.get(API_BASE_URL);
+        const articles = response.data.data || [];
+
+        // Get unique categories
+        const categories = [...new Set(articles.map(article => article.kategori).filter(k => k))];
+
+        res.json(categories);
+    } catch (error) {
+        console.error('Error fetching categories:', error);
+        res.status(500).json({ error: 'Gagal memuat kategori' });
     }
 });
 
